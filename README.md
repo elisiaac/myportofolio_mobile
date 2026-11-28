@@ -167,3 +167,38 @@ Pada minggu ketiga, aplikasi diintegrasikan secara penuh dengan backend Django R
     Thank youuuuu^^
 
 </details>
+
+<details>
+<summary><h3>Tugas 9</h3></summary>
+
+1. Mengapa kita menggunakan `@JsonSerializable(fieldRename: FieldRename.snake)` dan `@JsonKey(includeToJson: false)` alih-alih mengirim objek `Map<String, dynamic>` mentah langsung dari widget? Jelaskan satu bug yang dicegah atau dapat dicegah oleh pendekatan ini pada model bagianmu.
+
+   Menggunakan kelas model dengan `@JsonSerializable(fieldRename: FieldRename.snake)` memberikan *type safety* sejak *compile-time*, memisahkan logika serialisasi data dari widget UI, serta otomatis menjembatani perbedaan konvensi penamaan antara Dart (`camelCase` seperti `startedAt`, `endedAt`, `isOngoing`, `starCount`) dan JSON milik DRF (`snake_case` seperti `started_at`, `ended_at`, `is_ongoing`, `star_count`). Sementara itu, `@JsonKey(includeToJson: false)` memastikan field *read-only* atau hasil perhitungan server (`id`, `isOngoing`, `starCount`, `isStarred`, `starredByNames`) serta field *upload* terpisah (`thumbnail`) tetap dibaca saat `fromJson()` (`GET`), tetapi tidak ikut dikirim saat `toJson()` (`POST`/`PATCH`).
+
+   **Contoh bug yang dicegah pada model `Experience`:** Jika saya mengirim `Map<String, dynamic>` mentah dari widget, sangat rawan terjadi salah ketik atau salah *casing* key seperti mengirim `"startedAt"` daripada `"started_at"`, yang langsung ditolak DRF dengan `400 Bad Request` (`started_at: This field is required`). Selain itu, `@JsonKey(includeToJson: false)` pada `id` dan `thumbnail` mencegah terkirimnya `"id": null` atau `"thumbnail": null` pada *payload* JSON `POST`/`PATCH`, yang bisa menyebabkan kegagalan validasi field file di serializer DRF.
+
+2. Mengapa `Future` yang diteruskan ke `FutureBuilder` harus diinisialisasi di dalam `initState()` alih-alih langsung di dalam `build()`, dan mengapa `ApiClient` sebaiknya melempar `ApiException` daripada mengembalikan `null` pada respons HTTP non-2xx?
+
+   Metode `build()` pada Flutter dapat dipanggil berulang kali setiap kali terjadi *rebuild* (misalnya karena `setState()`, animasi, kemunculan *keyboard*, atau perubahan *theme*/*layout*). Jika `Future` (seperti `getExperiences()`) dipanggil langsung di dalam `build()`, setiap *rebuild* akan memicu *request* HTTP baru ke server secara berulang—menyebabkan tampilan *loading* berkedip terus-menerus, boros kuota, dan membebani backend. Dengan menginisialisasinya sekali di dalam `initState()` (lalu memperbaruinya secara eksplisit hanya saat `_refresh()` dipanggil), pemanggilan API menjadi terkontrol dan efisien.
+
+   Sementara itu, melempar `ApiException(statusCode, message)` jauh lebih baik daripada mengembalikan `null` karena `null` menghilangkan konteks penyebab kegagalan. Dengan `ApiException`, lapisan UI (`FutureBuilder` lewat `snapshot.hasError` dan blok `try-catch` di `ExperienceFormPage`) dapat membedakan jenis error berdasarkan kode status HTTP—misalnya mendeteksi `401 Unauthorized` untuk otomatis menghapus sesi (`logout()`) dan meminta login ulang, membedakan `403 Forbidden` (bukan pemilik/editor), atau menampilkan pesan validasi spesifik dari DRF (`400 Bad Request`) di `SnackBar`.
+
+3. Bandingkan `SessionAuthentication` milik Django (dari Tutorial 04/07) dengan `TokenAuthentication` milik DRF (dari Tutorial 10). Mengapa `myportofolio_mobile` menggunakan `TokenAuthentication` sementara `SessionAuthentication` tetap diaktifkan pada backend Django?
+
+   - **`SessionAuthentication`:** Bersifat *stateful* di sisi server (menyimpan data sesi di database/cache), bergantung pada *cookie* `sessionid` yang dikirim otomatis oleh browser pada *origin* yang sama, serta mewajibkan pemeriksaan token CSRF (`csrftoken`) untuk operasi tulis (`POST`/`PUT`/`PATCH`/`DELETE`).
+   - **`TokenAuthentication`:** Bersifat *stateless* per *request* dari sisi klien—pengguna menukar *username* dan *password* sekali ke endpoint `/api/v1/auth/token/` untuk memperoleh token, menyimpannya di klien (`AuthState`), lalu melampirkan header `Authorization: Token <key>` pada setiap *request* terautentikasi tanpa memerlukan *cookie* maupun token CSRF.
+
+   Aplikasi `myportofolio_mobile` menggunakan `TokenAuthentication` karena klien HTTP *native* di Flutter tidak mengelola *cookie* sesi dan alur CSRF secara otomatis seperti browser, sehingga pengiriman header `Authorization` jauh lebih simpel, stabil, dan sesuai standar aplikasi mobile. Di sisi lain, `SessionAuthentication` tetap diaktifkan di backend Django agar website portofolio (halaman HTML, AJAX *Fetch* di halaman Projects/Experience, serta Browsable API DRF) tetap dapat berjalan normal menggunakan sesi login browser yang sama.
+
+4. Jelaskan peran job `build` (`very_good_workflows`) dan `build_apk` dalam pipeline `.github/workflows/main.yaml` milikmu (termasuk pemeriksaan apa saja yang dijalankan `very_good_workflows` di balik layar). Mengapa berkas `*.g.dart` dimasukkan ke `.gitignore` meskipun CI membutuhkannya untuk menganalisis dan membangun aplikasi?
+
+   - **Job `build` (`very_good_workflows`):** Berperan sebagai *quality gate* otomatis setiap kali ada *push* atau *pull request*. Di balik layar, `very_good_workflows` menyiapkan environment Flutter, menjalankan `flutter pub get`, memeriksa kerapian format kode (`dart format`), menjalankan analisis statis (`flutter analyze`), serta mengeksekusi pengujian otomatis (`flutter test`).
+   - **Job `build_apk`:** Berperan membangun berkas APK rilis Android (`flutter build apk --release --dart-define=API_BASE_URL=...`) yang sudah terhubung ke backend PWS, lalu mengunggahnya sebagai artefak `app-release-apk` yang siap diunduh lewat tab GitHub Actions.
+
+   Berkas `*.g.dart` tetap dimasukkan ke `.gitignore` karena berkas tersebut adalah *generated code* yang bersifat selalu bisa dihasilkan ulang dari file sumber seperti `experience.dart`. Memasukkannya ke Git hanya akan memenuhi riwayat *commit*, membuat *diff* sulit dibaca, dan memicu *merge conflict* yang tidak perlu. Dengan mengabaikannya di Git dan menjalankan `dart run build_runner build --delete-conflicting-outputs` di lokal maupun di pipeline CI sebelum tahap analisis dan *build*, berkas `*.g.dart` dijamin selalu sinkron dengan model terbaru.
+
+   ### AI Disclosure
+   Dalam pengerjaan Tugas 9 ini, saya menggunakan bantuan AI (Gemini) untuk membantu *debugging* integrasi API Flutter-Django (termasuk penanganan *multipart upload* thumbnail dan penyesuaian permission `Editor`), perbaikan konfigurasi CI/CD GitHub Actions (`main.yaml` dan `AndroidManifest.xml`), pengecekan kelengkapan checklist kode, serta penyusunan struktur setup project di `README.md`. Seluruh kode telah saya pahami, uji secara lokal maupun *end-to-end*, dan sesuaikan dengan kebutuhan proyek inii.
+   Link Chat : https://share.gemini.google/4h2K871mR2RN
+
+</details>
