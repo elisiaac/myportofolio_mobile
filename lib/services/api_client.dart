@@ -43,16 +43,45 @@ class ApiClient {
   Future<Project> createProject(
     Project project, {
     required String token,
+    Uint8List? thumbnailBytes,
+    String? thumbnailFilename,
   }) async {
-    final response = await _client.post(
-      _uri('/api/v1/projects/'),
-      headers: {
-        'Accept': 'application/json',
-        'Content-Type': 'application/json; charset=UTF-8',
-        'Authorization': 'Token $token',
-      },
-      body: jsonEncode(project.toJson()),
+    if (thumbnailBytes == null) {
+      final response = await _client.post(
+        _uri('/api/v1/projects/'),
+        headers: {
+          'Accept': 'application/json',
+          'Content-Type': 'application/json; charset=UTF-8',
+          'Authorization': 'Token $token',
+        },
+        body: jsonEncode(project.toJson()),
+      );
+      _ensureSuccess(response);
+      final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+      return Project.fromJson(decoded);
+    }
+
+    final request = http.MultipartRequest('POST', _uri('/api/v1/projects/'))
+      ..headers['Accept'] = 'application/json'
+      ..headers['Authorization'] = 'Token $token';
+
+    final jsonMap = project.toJson();
+    jsonMap.forEach((key, value) {
+      if (value != null) {
+        request.fields[key] = value.toString();
+      }
+    });
+
+    request.files.add(
+      http.MultipartFile.fromBytes(
+        'thumbnail',
+        thumbnailBytes,
+        filename: thumbnailFilename ?? 'thumbnail.jpg',
+      ),
     );
+
+    final streamedResponse = await _client.send(request);
+    final response = await http.Response.fromStream(streamedResponse);
     _ensureSuccess(response);
     final decoded = jsonDecode(response.body) as Map<String, dynamic>;
     return Project.fromJson(decoded);

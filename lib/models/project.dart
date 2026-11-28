@@ -8,9 +8,12 @@ class Project {
     this.id,
     this.title = '',
     this.description = '',
-    this.category = '',
+    this.category = 'web',
     this.projectUrl = '',
-    this.thumbnail = '',
+    this.thumbnail,
+    this.starCount = 0,
+    this.isStarred = false,
+    this.starredByNames = '',
   });
 
   factory Project.fromJson(Map<String, dynamic> json) =>
@@ -25,15 +28,23 @@ class Project {
   @JsonKey(defaultValue: '')
   final String description;
 
-  @JsonKey(defaultValue: '')
+  @JsonKey(defaultValue: 'web')
   final String category;
 
   @JsonKey(defaultValue: '')
   final String projectUrl;
 
-  // includeToJson: false agar POST tidak error jika thumbnail di Django berupa ImageField
+  @JsonKey(includeToJson: false)
+  final String? thumbnail;
+
+  @JsonKey(includeToJson: false, defaultValue: 0)
+  final int starCount;
+
+  @JsonKey(includeToJson: false, defaultValue: false)
+  final bool isStarred;
+
   @JsonKey(includeToJson: false, defaultValue: '')
-  final String thumbnail;
+  final String starredByNames;
 
   Map<String, dynamic> toJson() => _$ProjectToJson(this);
 }
