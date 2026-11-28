@@ -3,6 +3,9 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:myportofolio_mobile/config.dart';
 import 'package:myportofolio_mobile/models/project.dart';
+import 'package:myportofolio_mobile/models/experience.dart';
+
+import 'dart:typed_data';
 
 /// Exception thrown when an API request returns a non-2xx status code
 class ApiException implements Exception {
@@ -53,6 +56,118 @@ class ApiClient {
     _ensureSuccess(response);
     final decoded = jsonDecode(response.body) as Map<String, dynamic>;
     return Project.fromJson(decoded);
+  }
+
+  Future<List<Experience>> getExperiences() async {
+    final response = await _client.get(
+      _uri('/api/v1/experiences/'),
+      headers: const {'Accept': 'application/json'},
+    );
+    _ensureSuccess(response);
+    final decoded = jsonDecode(response.body) as List<dynamic>;
+    return decoded
+        .map((item) => Experience.fromJson(item as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<Experience> createExperience(
+    Experience experience, {
+    required String token,
+    Uint8List? thumbnailBytes,
+    String? thumbnailFilename,
+  }) async {
+    if (thumbnailBytes == null) {
+      final response = await _client.post(
+        _uri('/api/v1/experiences/'),
+        headers: {
+          'Accept': 'application/json',
+          'Content-Type': 'application/json; charset=UTF-8',
+          'Authorization': 'Token $token',
+        },
+        body: jsonEncode(experience.toJson()),
+      );
+      _ensureSuccess(response);
+      final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+      return Experience.fromJson(decoded);
+    }
+
+    final request = http.MultipartRequest('POST', _uri('/api/v1/experiences/'))
+      ..headers['Accept'] = 'application/json'
+      ..headers['Authorization'] = 'Token $token';
+
+    final jsonMap = experience.toJson();
+    jsonMap.forEach((key, value) {
+      if (value != null) {
+        request.fields[key] = value.toString();
+      }
+    });
+
+    request.files.add(
+      http.MultipartFile.fromBytes(
+        'thumbnail',
+        thumbnailBytes,
+        filename: thumbnailFilename ?? 'thumbnail.jpg',
+      ),
+    );
+
+    final streamedResponse = await _client.send(request);
+    final response = await http.Response.fromStream(streamedResponse);
+    _ensureSuccess(response);
+    final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+    return Experience.fromJson(decoded);
+  }
+
+  Future<Experience> updateExperience(
+    Experience experience, {
+    required String token,
+    Uint8List? thumbnailBytes,
+    String? thumbnailFilename,
+  }) async {
+    final id = experience.id;
+    if (id == null || id.isEmpty) {
+      throw const ApiException(400, 'Experience id is missing for update.');
+    }
+
+    if (thumbnailBytes == null) {
+      final response = await _client.patch(
+        _uri('/api/v1/experiences/$id/'),
+        headers: {
+          'Accept': 'application/json',
+          'Content-Type': 'application/json; charset=UTF-8',
+          'Authorization': 'Token $token',
+        },
+        body: jsonEncode(experience.toJson()),
+      );
+      _ensureSuccess(response);
+      final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+      return Experience.fromJson(decoded);
+    }
+
+    final request =
+        http.MultipartRequest('PATCH', _uri('/api/v1/experiences/$id/'))
+          ..headers['Accept'] = 'application/json'
+          ..headers['Authorization'] = 'Token $token';
+
+    final jsonMap = experience.toJson();
+    jsonMap.forEach((key, value) {
+      if (value != null) {
+        request.fields[key] = value.toString();
+      }
+    });
+
+    request.files.add(
+      http.MultipartFile.fromBytes(
+        'thumbnail',
+        thumbnailBytes,
+        filename: thumbnailFilename ?? 'thumbnail.jpg',
+      ),
+    );
+
+    final streamedResponse = await _client.send(request);
+    final response = await http.Response.fromStream(streamedResponse);
+    _ensureSuccess(response);
+    final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+    return Experience.fromJson(decoded);
   }
 
   Future<String> obtainToken(String username, String password) async {
