@@ -1,4 +1,7 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:myportofolio_mobile/models/project.dart';
 import 'package:myportofolio_mobile/services/api_client.dart';
 import 'package:myportofolio_mobile/services/auth_state.dart';
@@ -15,12 +18,30 @@ class ProjectFormPage extends StatefulWidget {
 
 class _ProjectFormPageState extends State<ProjectFormPage> {
   final _formKey = GlobalKey<FormState>();
+  final _titleController = TextEditingController();
+  final _descriptionController = TextEditingController();
+  final _projectUrlController = TextEditingController();
+  final _picker = ImagePicker();
 
-  String _title = "";
-  String _description = "";
-  String _category = "";
-  String _projectUrl = "";
+  static const Map<String, String> _categoryOptions = {
+    'web': 'Web Development',
+    'uiux': 'UI/UX Design',
+    'design': 'Design Branding',
+    'other': 'Other',
+  };
+
+  String _category = 'web';
+  Uint8List? _thumbnailBytes;
+  String? _thumbnailFilename;
   bool _isSubmitting = false;
+
+  @override
+  void dispose() {
+    _titleController.dispose();
+    _descriptionController.dispose();
+    _projectUrlController.dispose();
+    super.dispose();
+  }
 
   bool _isValidUrl(String value) {
     final uri = Uri.tryParse(value);
@@ -29,62 +50,55 @@ class _ProjectFormPageState extends State<ProjectFormPage> {
         uri.host.isNotEmpty;
   }
 
+  Future<void> _pickThumbnail() async {
+    final picked = await _picker.pickImage(
+      source: ImageSource.gallery,
+      imageQuality: 85,
+    );
+    if (picked == null) return;
+    final bytes = await picked.readAsBytes();
+    setState(() {
+      _thumbnailBytes = bytes;
+      _thumbnailFilename = picked.name;
+    });
+  }
+
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
 
     final allowed = await ensureLoggedIn(context);
     if (!allowed || !mounted) return;
 
-    final token = context.read<AuthState>().token;
+    final auth = context.read<AuthState>();
+    final token = auth.token;
     if (token == null) return;
 
     setState(() => _isSubmitting = true);
 
     final newProject = Project(
-      title: _title.trim(),
-      description: _description.trim(),
-      category: _category.trim(),
-      projectUrl: _projectUrl.trim(),
+      title: _titleController.text.trim(),
+      description: _descriptionController.text.trim(),
+      category: _category,
+      projectUrl: _projectUrlController.text.trim(),
     );
 
     try {
-      final created = await context.read<ApiClient>().createProject(
+      await context.read<ApiClient>().createProject(
         newProject,
         token: token,
+        thumbnailBytes: _thumbnailBytes,
+        thumbnailFilename: _thumbnailFilename,
       );
       if (!mounted) return;
 
-      showDialog<void>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Proyek berhasil ditambahkan!'),
-          content: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text('Title: ${created.title}'),
-                Text('Description: ${created.description}'),
-                Text('Category: ${created.category}'),
-                Text('Project URL: ${created.projectUrl}'),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              child: const Text('OK'),
-              onPressed: () {
-                Navigator.pop(context);
-                _formKey.currentState!.reset();
-              },
-            ),
-          ],
-        ),
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Proyek berhasil ditambahkan!')),
       );
+      Navigator.pop(context, true);
     } on ApiException catch (e) {
       if (!mounted) return;
       if (e.statusCode == 401) {
-        await context.read<AuthState>().logout();
+        await auth.logout();
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Sesi habis, silakan login ulang.')),
@@ -92,9 +106,15 @@ class _ProjectFormPageState extends State<ProjectFormPage> {
         await ensureLoggedIn(context);
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Gagal menyimpan (HTTP ${e.statusCode})')),
+          SnackBar(
+            content: Text('Gagal menyimpan (${e.statusCode}): ${e.message}'),
+          ),
         );
       }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Terjadi kesalahan: $e')));
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
@@ -112,98 +132,137 @@ class _ProjectFormPageState extends State<ProjectFormPage> {
       body: Form(
         key: _formKey,
         child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16.0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Padding(
-                padding: const EdgeInsets.all(8.0),
-                child: TextFormField(
-                  decoration: InputDecoration(
-                    hintText: "Title",
-                    labelText: "Title",
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(5.0),
+              TextFormField(
+                controller: _titleController,
+                decoration: InputDecoration(
+                  hintText: 'Contoh: MyPortfolio App',
+                  labelText: 'Title',
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(5.0),
+                  ),
+                ),
+                validator: (value) {
+                  if (value == null || value.trim().isEmpty) {
+                    return 'Title tidak boleh kosong!';
+                  }
+                  return null;
+                },
+              ),
+              const SizedBox(height: 16),
+              DropdownButtonFormField<String>(
+                initialValue: _category,
+                decoration: InputDecoration(
+                  labelText: 'Category',
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(5.0),
+                  ),
+                ),
+                items: _categoryOptions.entries
+                    .map(
+                      (e) =>
+                          DropdownMenuItem(value: e.key, child: Text(e.value)),
+                    )
+                    .toList(),
+                onChanged: (value) {
+                  if (value != null) {
+                    setState(() => _category = value);
+                  }
+                },
+              ),
+              const SizedBox(height: 16),
+              TextFormField(
+                controller: _projectUrlController,
+                decoration: InputDecoration(
+                  hintText: 'https://github.com/... (Opsional)',
+                  labelText: 'Project URL',
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(5.0),
+                  ),
+                ),
+                validator: (value) {
+                  final trimmed = value?.trim() ?? '';
+                  if (trimmed.isNotEmpty && !_isValidUrl(trimmed)) {
+                    return 'Masukkan URL yang valid (diawali http:// atau https://)!';
+                  }
+                  return null;
+                },
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _pickThumbnail,
+                      icon: const Icon(Icons.image_outlined, size: 18),
+                      label: Text(
+                        _thumbnailFilename == null
+                            ? 'Pilih Foto Thumbnail (Opsional)'
+                            : 'Ganti Foto: $_thumbnailFilename',
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                   ),
-                  onChanged: (value) => _title = value,
-                  validator: (value) {
-                    if (value == null || value.trim().isEmpty) {
-                      return "Title tidak boleh kosong!";
-                    }
-                    return null;
-                  },
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.all(8.0),
-                child: TextFormField(
-                  maxLines: 5,
-                  decoration: InputDecoration(
-                    hintText: "Description",
-                    labelText: "Description",
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(5.0),
+                  if (_thumbnailBytes != null) ...[
+                    const SizedBox(width: 8),
+                    IconButton(
+                      tooltip: 'Hapus foto',
+                      onPressed: () {
+                        setState(() {
+                          _thumbnailBytes = null;
+                          _thumbnailFilename = null;
+                        });
+                      },
+                      icon: const Icon(Icons.close, color: Colors.red),
                     ),
+                  ],
+                ],
+              ),
+              if (_thumbnailBytes != null) ...[
+                const SizedBox(height: 12),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: Image.memory(
+                    _thumbnailBytes!,
+                    width: double.infinity,
+                    height: 180,
+                    fit: BoxFit.cover,
                   ),
-                  onChanged: (value) => _description = value,
-                  validator: (value) {
-                    if (value == null || value.trim().isEmpty) {
-                      return "Description tidak boleh kosong!";
-                    }
-                    return null;
-                  },
                 ),
-              ),
-              Padding(
-                padding: const EdgeInsets.all(8.0),
-                child: TextFormField(
-                  decoration: InputDecoration(
-                    hintText: "Contoh: web, mobile, ai",
-                    labelText: "Category",
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(5.0),
-                    ),
+              ],
+              const SizedBox(height: 16),
+              TextFormField(
+                controller: _descriptionController,
+                maxLines: 5,
+                decoration: InputDecoration(
+                  hintText: 'Jelaskan proyekmu...',
+                  labelText: 'Description',
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(5.0),
                   ),
-                  onChanged: (value) => _category = value,
-                  validator: (value) {
-                    if (value == null || value.trim().isEmpty) {
-                      return "Category tidak boleh kosong!";
-                    }
-                    return null;
-                  },
                 ),
+                validator: (value) {
+                  if (value == null || value.trim().isEmpty) {
+                    return 'Description tidak boleh kosong!';
+                  }
+                  return null;
+                },
               ),
-              Padding(
-                padding: const EdgeInsets.all(8.0),
-                child: TextFormField(
-                  decoration: InputDecoration(
-                    hintText: "https://github.com/...",
-                    labelText: "Project URL",
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(5.0),
-                    ),
+              const SizedBox(height: 24),
+              Center(
+                child: ElevatedButton(
+                  style: ButtonStyle(
+                    backgroundColor: WidgetStateProperty.all(Colors.indigo),
                   ),
-                  onChanged: (value) => _projectUrl = value,
-                  validator: (value) {
-                    if (value == null || value.trim().isEmpty) {
-                      return "Project URL tidak boleh kosong!";
-                    }
-                    if (!_isValidUrl(value.trim())) {
-                      return "Masukkan URL yang valid (diawali http:// atau https://)!";
-                    }
-                    return null;
-                  },
-                ),
-              ),
-              Align(
-                alignment: Alignment.bottomCenter,
-                child: Padding(
-                  padding: const EdgeInsets.all(8.0),
-                  child: ElevatedButton(
-                    style: ButtonStyle(
-                      backgroundColor: WidgetStateProperty.all(Colors.indigo),
+                  onPressed: _isSubmitting ? null : _submit,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 24.0,
+                      vertical: 12.0,
                     ),
-                    onPressed: _isSubmitting ? null : _submit,
                     child: _isSubmitting
                         ? const SizedBox(
                             height: 20,
@@ -214,8 +273,8 @@ class _ProjectFormPageState extends State<ProjectFormPage> {
                             ),
                           )
                         : const Text(
-                            "Save",
-                            style: TextStyle(color: Colors.white),
+                            'Save',
+                            style: TextStyle(color: Colors.white, fontSize: 16),
                           ),
                   ),
                 ),
