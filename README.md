@@ -6,35 +6,80 @@ Kelas   : PBP A
 
 ## 📱 MyPortfolio Mobile
 
+[![CI](https://github.com/elisiaac/myportofolio_mobile/actions/workflows/main.yaml/badge.svg)](https://github.com/elisiaac/myportofolio_mobile/actions/workflows/main.yaml)
+
 A modern, cross-platform mobile application built with Flutter, serving as the interactive frontend client for my personal portfolio. 
 Developed as part of the Platform-Based Programming (PBP) course at Faculty of Computer Science, Universitas Indonesia.
+
+## Backend & Deployment
+
+- **Repositori Backend Django:** https://github.com/elisiaac/myportofolio
+- **URL API Deployed (PWS):** https://elisia-catherine-myportofolio.pws.cs.ui.ac.id
 
 ## 🛠️ Setup Proyek
 
 Untuk menjalankan proyek Flutter ini secara lokal, ikuti instruksi berikut:
 
 1. **Clone repositori ini ke komputer lokal:**
-   ```bash
-   git clone [https://github.com/elisiaac/myportofolio_mobile.git](https://github.com/elisiaac/myportofolio_mobile.git)
+
+   ```
+   git clone https://github.com/elisiaac/myportofolio_mobile.git
    cd myportofolio_mobile
+   
    ```
 
-2. Pastikan Flutter dan Dart SDK sudah terinstal. Periksa status environment Anda:
-    ```
-    flutter doctor
-    ```
+2. **Pastikan Flutter dan Dart SDK sudah terinstal:**
 
-3. Install semua dependensi paket yang dibutuhkan:
-    ```
-    flutter pub get
-    ```
+   ```
+   flutter doctor
+   
+   ```
 
-4. Jalankan aplikasi (disarankan menggunakan browser Chrome):
-    ```
-    flutter run -d chrome
-    ```
-    (Atau tekan tombol F5 di VS Code jika target perangkat sudah di-set ke Chrome).
+3. **Install semua dependensi paket yang dibutuhkan:**
 
+   ```
+   flutter pub get
+   
+   ```
+
+4. **Generate kode model JSON (`*.g.dart`):**
+
+   ```
+   dart run build_runner build --delete-conflicting-outputs
+   
+   ```
+
+5. **Jalankan aplikasi dengan `--dart-define=API_BASE_URL`:**
+
+   * **Terhubung ke backend PWS (production):**
+
+     ```
+     flutter run --dart-define=API_BASE_URL=https://elisia-catherine-myportofolio.pws.cs.ui.ac.id
+     
+     ```
+
+   * **Terhubung ke backend lokal (Android Emulator, default `http://10.0.2.2:8000`):**
+
+     ```
+     flutter run
+     
+     ```
+
+   * **Terhubung ke backend lokal (Chrome / Web):**
+
+     ```
+     flutter run -d chrome --dart-define=API_BASE_URL=http://localhost:8000
+     
+     ```
+
+6. **Verifikasi kode & pengujian lokal (opsional):**
+
+   ```
+   dart format .
+   flutter analyze
+   flutter test
+   
+   ```
 
 ## 📈 Progress Mingguan
 ### Week 1
@@ -43,6 +88,9 @@ Fokus minggu ini adalah membangun fondasi awal aplikasi mobile menggunakan frame
 ### Week 2
 Pada minggu kedua pengembangan mobile ini, progres utama saya adalah mengubah aplikasi yang statis menjadi interaktif dan terstruktur. Saya telah membuat sistem navigasi multi-halaman menggunakan `Drawer` dan `Navigator`, serta membuat formulir interaktif yang dilengkapi dengan validasi input yang aman. Selain itu, UI (antarmuka) aplikasi kini lebih responsif dengan adanya umpan balik visual yang berupa SnackBar dan AlertDialog, lalu adanya arsitektur yang lebih bersih karena dipisah ke dalam folder screens/ dan widgets/. Untuk tugas 8 ini saya membuat form baru untuk experience.
 
+### Week 3
+
+Pada minggu ketiga, aplikasi diintegrasikan secara penuh dengan backend Django REST Framework (`myportofolio`) menggunakan `TokenAuthentication`. Saya menambahkan model JSON dengan `json_serializable` (`Experience`), memperluas `ApiClient` untuk operasi `GET`, `POST`, dan `PATCH` (termasuk unggah *thumbnail*), membangun `ExperienceListScreen` berbasis `FutureBuilder` + `RefreshIndicator` dan `ExperienceDetailScreen`, serta melindungi formulir dengan `ensureLoggedIn(context)` dan penanganan `ApiException` (termasuk sesi `401`). Selain itu, alur CI/CD GitHub Actions telah dikonfigurasi untuk menjalankan analisis, tes, dan membangun artefak `app-release-apk`.
 
 ## 💭 Pertanyaan Reflektif
 <details>
